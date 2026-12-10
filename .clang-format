@@ -1,0 +1,38 @@
+# Code style for all C sources outside third_party/ (run tools/format.sh).
+# - 4 spaces, no tabs
+# - opening braces on the same line everywhere: functions, struct/enum/union, if/else/for/while/switch
+# - single-statement if/else/for/while bodies without braces
+# third_party/ is excluded (vendored, kept identical to upstream).
+---
+Language: Cpp
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ContinuationIndentWidth: 4
+ColumnLimit: 120
+
+BreakBeforeBraces: Attach
+RemoveBracesLLVM: true
+InsertBraces: false
+
+AllowShortBlocksOnASingleLine: Never
+AllowShortCaseLabelsOnASingleLine: false
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+
+# keep #define values and trailing comments in columns (register headers are long macro lists)
+AlignConsecutiveMacros: AcrossComments
+AlignTrailingComments: true
+
+IndentCaseLabels: true
+PointerAlignment: Right
+SpaceBeforeParens: ControlStatements
+KeepEmptyLinesAtTheStartOfBlocks: false
+MaxEmptyLinesToKeep: 1
+
+# Include order matters for the SDK/device headers; comments keep their own line breaks.
+SortIncludes: Never
+ReflowComments: false
