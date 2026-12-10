@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: BSD-3-Clause
+#
+# Builds the four M4 firmware examples, the Linux device tree overlay and the Linux ping-pong tool on every push
+# and pull request, and offers them for download:
+#  - every run: a workflow artifact "colibri-imx7-m4-<version>" (Actions tab -> run -> Artifacts)
+#  - a pushed tag v* (e.g. v1.0.0): a GitHub release with the same files attached
+# The build uses the same scripts as a local build (docs/02-host-setup.md, docs/03-build-firmware.md).
+
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags, for git describe
+
+      - name: Install host packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build device-tree-compiler clang-format
+
+      - name: Check code formatting
+        run: tools/format.sh --check
+
+      # The toolchain version and checksums live in scripts/get-toolchains.sh, so its hash is the cache key.
+      - name: Cache toolchains
+        uses: actions/cache@v4
+        with:
+          path: toolchains
+          key: toolchains-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/get-toolchains.sh') }}
+
+      - name: Get toolchains
+        run: scripts/get-toolchains.sh
+
+      - name: Build firmware
+        run: ./build.sh all
+
+      - name: Build overlay
+        run: scripts/build-overlay.sh
+
+      - name: Build Linux tool
+        run: scripts/build-linux-app.sh
+
+      - name: Version
+        id: version
+        run: echo "version=$(git describe --tags --always --dirty)" >> "$GITHUB_OUTPUT"
+
+      - name: Package
+        run: scripts/package-release.sh "${{ steps.version.outputs.version }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: colibri-imx7-m4-${{ steps.version.outputs.version }}
+          path: |
+            output/dist/assets/*
+            output/dist/*.tar.gz
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: colibri-imx7-m4-${{ needs.build.outputs.version }}
+          path: release
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" release/assets/* release/*.tar.gz \
+            --title "${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --verify-tag
