@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-2.0-or-later OR MIT
+/*
+ * Colibri iMX7D (eMMC) on Aster: Cortex-M4 remoteproc + RPMsg.
+ *
+ * Applied by U-Boot (fdt_overlays in /boot/overlays.txt) on top of
+ * imx7d-colibri-emmc-aster.dtb (BSP 8.0, kernel 6.18.59-8.0).
+ * Build: scripts/build-overlay.sh (dtc -@, no C preprocessor needed).
+ *
+ * Shared memory (DDR, M4 sees DDR at the same address, da == pa), 2 MiB at
+ * 0xafe00000..0xafffffff: the top of Linux lowmem, just below CMA
+ * (256 MiB @ 0xb0000000), outside U-Boot's bootm_size window
+ * (0x80000000..0x8fffffff). The window is 2 MiB aligned, so one M4 MPU region
+ * can make it non-cacheable.
+ *
+ *   0xafe00000  vdev0buffer  1 MiB    shared-dma-pool (Linux allocates RPMsg buffers)
+ *   0xaff00000  vdev0vring0  32 KiB   == M4 VDEV0_VRING_BASE
+ *   0xaff08000  vdev0vring1  32 KiB   == VDEV0_VRING_BASE + 0x8000
+ *   0xafff0000  (free)
+ *   0xaffff000  rsc-table    4 KiB   == VDEV0_VRING_BASE + RESOURCE_TABLE_OFFSET (0xff000)
+ *
+ * Constraints from drivers/remoteproc/imx_rproc.c + remoteproc_virtio.c:
+ *  - vdev0buffer MUST be memory-region[0]: imx_rproc_prepare() skips it, so
+ *    rproc_add_virtio_dev() falls back to of_reserved_mem_device_init_by_idx(0).
+ *  - Node names (not labels) must be vdev0vring0/vdev0vring1/vdev0buffer/rsc-table.
+ *  - The M4 resource table vring da must equal the vring carveout base.
+ *  - Only mbox "tx" and "rx" are requested by the driver; "rxdb" is listed to
+ *    follow the binding and the Toradex Verdin iMX8MM node.
+ */
+
+/dts-v1/;
+/plugin/;
+
+/*
+ * Clock IDs from the kernel's include/dt-bindings/clock/imx7d-clock.h, written
+ * as numbers so plain dtc can build this file without a kernel tree:
+ *   66  = IMX7D_ARM_M4_ROOT_CLK
+ *   416 = IMX7D_OCRAM_S_CLK
+ */
+
+&{/} {
+	reserved-memory {
+		#address-cells = <1>;
+		#size-cells = <1>;
+		ranges;
+
+		vdev0buffer: vdev0buffer@afe00000 {
+			compatible = "shared-dma-pool";
+			reg = <0xafe00000 0x100000>;
+			no-map;
+		};
+
+		vdev0vring0: vdev0vring0@aff00000 {
+			reg = <0xaff00000 0x8000>;
+			no-map;
+		};
+
+		vdev0vring1: vdev0vring1@aff08000 {
+			reg = <0xaff08000 0x8000>;
+			no-map;
+		};
+
+		rsc_table: rsc-table@affff000 {
+			reg = <0xaffff000 0x1000>;
+			no-map;
+		};
+	};
+
+	imx7d-cm4 {
+		compatible = "fsl,imx7d-cm4";
+		clocks = <&clks 66>;	/* IMX7D_ARM_M4_ROOT_CLK */
+		mbox-names = "tx", "rx", "rxdb";
+		mboxes = <&mu0a 0 1>,
+			 <&mu0a 1 1>,
+			 <&mu0a 3 1>;
+		memory-region = <&vdev0buffer>, <&vdev0vring0>, <&vdev0vring1>,
+				<&rsc_table>;
+		syscon = <&src>;
+	};
+};
+
+&soc {
+	/*
+	 * OCRAM_S: M4 address 0x0..0x7fff is an alias of OCRAM_S (RM 2.1.3), so
+	 * the M4 fetches its initial SP/PC from here. OCRAM_S has its own gate
+	 * (CCM_CCGR18, clk_enable_ocram_s) and no Linux consumer, so
+	 * clk_disable_unused gates it at boot. This node makes drivers/misc/sram.c
+	 * keep IMX7D_OCRAM_S_CLK (416) enabled (same pattern as ocram: sram@900000).
+	 */
+	ocram_s: sram@180000 {
+		compatible = "mmio-sram";
+		reg = <0x00180000 0x8000>;
+		ranges = <0 0x00180000 0x8000>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+		clocks = <&clks 416>;	/* IMX7D_OCRAM_S_CLK */
+	};
+};
+
+/* Messaging Unit, A side (Cortex-A7). The B side (mu0b) belongs to the M4. */
+&mu0a {
+	status = "okay";
+};
+
+/* Colibri UART_B (Aster X20 pin 8 TX / pin 10 RX): M4 debug console. */
+&uart2 {
+	status = "reserved";
+};
