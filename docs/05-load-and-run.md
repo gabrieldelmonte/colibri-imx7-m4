@@ -40,7 +40,7 @@ For `hello_world`, the Cortex-M4 serial console shows the following output:
 
 ```text
 COLIBRI-IMX7D-ASTER Cortex-M4: hello world.
-Core clock 240000000 Hz. Type characters, they are echoed back.
+Core clock 240000000 Hz.
 ```
 
 ## Load Firmware from U-Boot

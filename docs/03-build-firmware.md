@@ -55,7 +55,7 @@ At the end of each build, the linker prints the memory usage, for example:
 Memory region         Used Size  Region Size  %age Used
 m_stacktop_and_pc:           8 B          8 B    100.00%
     m_interrupts:         576 B        576 B    100.00%
-          m_text:        5460 B      32192 B     16.96%
+          m_text:        5424 B      32192 B     16.85%
           m_data:        2128 B        32 KB      6.49%
 ```
 
@@ -66,7 +66,7 @@ The following table lists the memory usage of the release builds with Arm GNU To
 
 | Example            | TCML used (of 32 KiB) | TCMU used (of 32 KiB) | `.bin` size |
 |--------------------|-----------------------|-----------------------|-------------|
-| `hello_world`      | 5460 B (17 %)         | 2128 B (6 %)          | 6036 B      |
+| `hello_world`      | 5424 B (17 %)         | 2128 B (6 %)          | 6000 B      |
 | `hello_world_boot` | 5556 B (17 %)         | 2128 B (6 %)          | 6132 B      |
 | `rpmsg_str_echo`   | 17560 B (55 %)        | 23688 B (72 %)        | 18136 B     |
 | `rpmsg_pingpong`   | 17680 B (55 %)        | 23656 B (72 %)        | 18256 B     |
